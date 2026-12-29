@@ -71,6 +71,9 @@ h1{font-size:28px;line-height:1.35;font-weight:700} h2{font-size:22px;line-heigh
 .fl{display:grid;gap:8px;margin-bottom:8px;align-items:start} .fl.s2{grid-template-columns:1fr 1.4fr 44px} .fl.s3{grid-template-columns:1fr 1.2fr 1.2fr 44px} .fl .ant-form-item{margin:0}
 .ct{display:grid;grid-template-columns:104px minmax(0,1.4fr) minmax(0,1fr) 44px;gap:8px;margin-bottom:8px;align-items:start} .ct .ant-form-item{margin:0}
 .note{border:1px solid var(--color-info-border);border-radius:var(--radius-card);padding:16px;margin-bottom:16px} .note h3{margin-bottom:12px}
+.flow{margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--color-border)} .flow .cur{font-size:18px;color:var(--color-text-link)} .flow .late{font-size:18px;color:var(--color-error)}
+.flow .ant-steps-item-description{font-size:12px!important;line-height:1.5;color:var(--color-text-muted)!important} .flow .ant-steps-item-title{color:var(--color-text)!important} .flow .ant-steps-item-active .ant-steps-item-title{font-weight:700}
+.flow .dash{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--color-border-input);color:var(--color-text-muted);font-size:12px} .flow .dash.bad{background:var(--color-error);border-color:var(--color-error);color:var(--color-surface)}
 td .num{white-space:nowrap}
 .vert.ant-radio-group{display:grid;gap:8px}
 @media(max-width:900px){.side{display:none}.only-m{display:inline-flex}.two{grid-template-columns:minmax(0,1fr)}}

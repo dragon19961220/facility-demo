@@ -390,6 +390,38 @@ export function commentCase(s: State, u: User, now: Dayjs, id: string, text: str
   log(c, now, u.name, `留言：${need(text, '請輸入留言')}`)
 }
 
+// ---- 維修單上方的進度條 ----
+/** done 完成、now 目前這一關、wait 還沒到、skip 沒有經過、stop 在這裡結束（退件或不修） */
+export interface CaseStep { key: string; title: string; state: 'done' | 'now' | 'wait' | 'skip' | 'stop'; who?: string; when?: string }
+/** 只從案件既有的紀錄推算，不另外存資料。專員評估、採購簽核有經過才會出現 */
+export function caseSteps(s: State, c: RepairCase): CaseStep[] {
+  const md = (d?: string) => d ? dayjs(d).format('M/D') : undefined, last = (f: (t: string) => boolean) => c.events.filter((e) => f(e.text)).at(-1)
+  const ended = c.status === '已退件' || c.status === '無法修復／不處理', fixed = c.status === '待驗收' || c.status === '已結案', waiting = c.status === '待受理'
+  // 逾時自動轉單也會記受理時間，所以看是誰按了受理；沒按受理就直接退件或改派的，算那個人處理
+  const taker = (last((t) => t === '受理案件') ?? last((t) => /^(退件，|改派給)/.test(t)))?.by, byFixer = s.users.find((u) => u.name === taker)?.role === 'maintainer'
+  const out: CaseStep[] = [{ key: 'report', title: '報修', state: 'done', who: c.reporterName, when: md(c.createdAt) }]
+  out.push(waiting ? { key: 'accept', title: '主管受理', state: 'now', who: '等現場主管', when: `${acceptDeadline(c).format('M/D HH:mm')} 前` }
+    : taker ? { key: 'accept', title: byFixer ? '專員受理' : '主管受理', state: 'done', who: taker, when: md(c.acceptedAt) }
+      : { key: 'accept', title: '主管受理', state: 'skip', who: siteOf(s, c.site).managerIds.length ? '沒人受理，自動轉專員' : '沒有主管，直接派專員' })
+  const assessing = needsAssessment(c)
+  if (c.escalatedAt && !(ended && !c.assessedAt)) out.push(assessing ? { key: 'assess', title: '專員評估', state: 'now', who: `等${userName(s, c.assigneeId)}`, when: `${md(assessDeadline(c).toISOString())} 前` }
+    : c.assessedAt ? { key: 'assess', title: '專員評估', state: 'done', who: last((t) => t.startsWith('評估：'))?.by ?? userName(s, c.assigneeId), when: md(c.assessedAt) } : { key: 'assess', title: '專員評估', state: 'skip', who: '沒有填評估' })
+  const buys = s.purchases.filter((p) => p.caseId === c.id && p.kind === '採購單'), pending = buys.find((p) => p.status === '待開單' || p.status === '簽核中')
+  const approved = buys.flatMap((p) => p.events.filter((e) => e.text === '簽核通過').map((e) => e.at)).sort().at(-1), passed = buys.some((p) => p.status === '待到貨' || p.status === '已到貨')
+  const buying = !!pending && !assessing && !fixed && !ended
+  if (buys.length) out.push(pending ? { key: 'buy', title: '採購簽核', state: buying ? 'now' : assessing ? 'wait' : 'skip', who: buying || assessing ? (pending.status === '待開單' ? '等開採購單' : '等簽核結果') : '沒有等到簽核', when: pending.status === '簽核中' ? pending.meNo : undefined }
+    : passed ? { key: 'buy', title: '採購簽核', state: 'done', who: '已核准', when: md(approved) } : { key: 'buy', title: '採購簽核', state: 'skip', who: '採購被退回' })
+  if (ended) return [...out, { key: 'end', title: c.status === '已退件' ? '退件' : '不修，結案', state: 'stop', who: c.events.filter((e) => /^(退件|結案)，/.test(e.text)).at(-1)?.by, when: md(c.closedAt) }]
+  const active = !waiting && !assessing && !buying && !fixed
+  out.push(fixed ? { key: 'fix', title: '維修', state: 'done', who: userName(s, c.completedBy), when: md(c.completedOn) }
+    : active ? { key: 'fix', title: isDeferred(c) ? '暫緩' : '維修中', state: 'now', who: isDeferred(c) ? `${termName(s, c)}季末檢討` : isWaiting(c) ? c.status : userName(s, c.assigneeId), when: isWaiting(c) ? c.followUp && `${md(c.followUp)} 追蹤` : isDeferred(c) ? undefined : c.plannedDate && `預計 ${md(c.plannedDate)}` } : { key: 'fix', title: '維修', state: 'wait' })
+  const closed = c.status === '已結案'
+  out.push(closed ? { key: 'verify', title: '驗收', state: c.autoClosed ? 'skip' : 'done', who: c.autoClosed ? '逾期沒人驗收' : c.verifiedBy, when: c.autoClosed ? undefined : md(c.closedAt) }
+    : fixed ? { key: 'verify', title: '驗收', state: 'now', who: '等報修人或主管', when: c.urgent ? undefined : `${dayjs(c.completedAt).add(LIMITS.verifyDays, 'day').format('M/D')} 前` } : { key: 'verify', title: '驗收', state: 'wait' })
+  out.push(closed ? { key: 'end', title: '結案', state: 'done', who: c.autoClosed ? '系統自動結案' : undefined, when: md(c.closedAt) } : { key: 'end', title: '結案', state: 'wait' })
+  return out
+}
+
 // ---- 設備的標準值、季節設定與 SOP ----
 export const seasonOf = (now: Dayjs): Season => (now.month() >= 4 && now.month() <= 9 ? '夏令' : '冬令')
 export function getEquipment(s: State, u: User, id: string) {

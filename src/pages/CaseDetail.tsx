@@ -5,6 +5,7 @@ import * as R from '../rules'
 import { go, useStore } from '../store'
 import { CATEGORIES, CLOSE_KINDS, LocationSpec, WAITING } from '../types'
 import { CaseTags, Contacts, DayInput, Empty, fmt, fmtDay, Head, money, openCase, PhotoInput, Photos, Pill } from '../ui'
+import { CaseSteps } from './CaseSteps'
 import { QuotePill } from './Docs'
 import { PurchaseModal } from './Purchases'
 
@@ -59,6 +60,7 @@ export function CaseDetail({ id }: { id: string }) {
   return <>
     <Head title={c.item} sub={`維修單號 ${c.id}　${R.siteOf(s, c.site).name}　${R.placeOf(s, c)}`}><Button onClick={() => go('/cases')}>回到案件清單</Button></Head>
     <section className="card">
+      <CaseSteps c={c} />
       <div className="row" style={{ justifyContent: 'space-between' }}><CaseTags c={c} /><span className="mid">{next}</span></div>
       {c.status === '待驗收' && (R.canVerify(user, c) ? <div className="row" style={{ marginTop: 16 }}><Button type="primary" onClick={() => act((d, u, t) => R.verifyCase(d, u, t, id), '驗收通過，已結案')}>確認修好，結案</Button><Button onClick={() => show('reopen')}>還有問題</Button></div> : <p className="mid" style={{ marginBottom: 0 }}>等報修人或主管驗收。修的人不能驗收自己的案件。</p>)}
       {open && c.status !== '待驗收' && can && <div className="row" style={{ marginTop: 16 }}>

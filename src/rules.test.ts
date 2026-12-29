@@ -448,3 +448,26 @@ describe('廠商聯絡方式、檢驗報告、報價單、信件連結', () => {
     R.escalateCase(s, u('mg-A02-t'), T0, c.id, 'x', 'y'); expect(s.mails[0].to).toEqual(['fix']); expect(R.mailLink(s, s.mails[0], 'fix')?.path).toBe(`/cases/${c.id}`); expect(R.mailLink(s, { ...m, caseId: undefined }, 'fix')).toBeUndefined()
   })
 })
+
+describe('維修單進度條', () => {
+  const st = (c: any) => R.caseSteps(s, c).map((x) => `${x.title}:${x.state}`), fix = () => u('fix'), mg = () => u('mg-A02-t')
+  const done = (by: User, id: string) => R.completeCase(s, by, T0, id, { resolution: 'x', completedOn: '2026-12-21', category: '衛浴', used: [], ...FIX })
+  it('主管自己處理是 5 關，人和日期正確', () => {
+    const c = report(); expect(st(c)).toEqual(['報修:done', '主管受理:now', '維修:wait', '驗收:wait', '結案:wait']); R.acceptCase(s, mg(), T0, c.id); expect(R.caseSteps(s, c)[1]).toMatchObject({ who: '北屯教學主管', when: '12/21' }); expect(st(c)[2]).toBe('維修中:now')
+    done(mg(), c.id); expect(R.caseSteps(s, c)[3]).toMatchObject({ state: 'now', when: '12/28 前' }); R.verifyCase(s, u('st-A02'), T0, c.id); expect(st(c)).toEqual(['報修:done', '主管受理:done', '維修:done', '驗收:done', '結案:done'])
+    R.reopenCase(s, u('st-A02'), T0, c.id, '還漏'); expect(st(c)).toEqual(['報修:done', '主管受理:done', '維修中:now', '驗收:wait', '結案:wait'])
+  })
+  it('轉專員、請購才多出那兩關；轉單後受理的人不會變成專員', () => {
+    const c = report(); R.acceptCase(s, mg(), T0, c.id); R.escalateCase(s, mg(), T0, c.id, 'x', 'y'); expect(st(c)[2]).toBe('專員評估:now'); expect(R.caseSteps(s, c)[1].who).toBe('北屯教學主管')
+    R.assessCase(s, fix(), T0, c.id, 'x', '2026-12-25'); const p = R.createPurchase(s, fix(), T0, { kind: '採購單', site: 'A02', caseId: c.id, lines: [{ name: 'a', spec: '', qty: 1, price: 1 }], vendor: '', reason: 'x', followUp: '2026-12-24' }); expect(st(c)).toEqual(['報修:done', '主管受理:done', '專員評估:done', '採購簽核:now', '維修:wait', '驗收:wait', '結案:wait'])
+    R.setPurchaseNo(s, fix(), T0, p.id, 'N1'); R.decidePurchase(s, fix(), T0, p.id, true, '2026-12-28'); expect(R.caseSteps(s, c).slice(3, 5)).toMatchObject([{ state: 'done', when: '12/21' }, { title: '維修中', state: 'now', who: '待料', when: '12/28 追蹤' }])
+  })
+  it('退件、不修、暫緩、沒人受理、逾期自動結案都寫明；目前這一關最多一個', () => {
+    const a = report(); R.returnCase(s, mg(), T0, a.id, '正常'); expect(R.caseSteps(s, a).at(-1)).toMatchObject({ title: '退件', state: 'stop', who: '北屯教學主管' }); expect(st(a)).toHaveLength(3)
+    const b = report(); R.acceptCase(s, mg(), T0, b.id); R.closeUnfixable(s, mg(), T0, b.id, '不值得修', 'x'); expect(R.caseSteps(s, b).at(-1)).toMatchObject({ title: '不修，結案', state: 'stop', who: '北屯教學主管' })
+    const d = report({ urgent: true }); R.runRules(s, T0.add(25, 'hour')); expect(st(d).slice(1, 3)).toEqual(['主管受理:skip', '專員評估:now'])
+    const e = report(); R.acceptCase(s, mg(), T0, e.id); done(mg(), e.id); R.runRules(s, T0.add(8, 'day')); expect(st(e).slice(3)).toEqual(['驗收:skip', '結案:done'])
+    const f = seed(T0); for (const c of f.cases) { const l = R.caseSteps(f, c); expect(l.filter((x) => x.state === 'now').length).toBe(R.isOpen(c) ? 1 : 0); expect(JSON.stringify(l)).not.toMatch(/undefined|Invalid/) }
+    expect(R.caseSteps(f, f.cases.find((c) => c.status === '暫緩')!).some((x) => x.title === '暫緩' && x.state === 'now')).toBe(true)
+  })
+})
