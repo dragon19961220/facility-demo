@@ -1,0 +1,63 @@
+import { AutoComplete, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Select } from 'antd'
+import dayjs from 'dayjs'
+import { useState } from 'react'
+import { canManageSite, completeRedo, completeTask, isTest, isWeekly, LIMITS, placeOf, redoState, saveRow, setRedoOn, setVisit, siteOf, taskActive, taskDue, taskEqs, taskGroup, taskSoon, taskState } from '../rules'
+import { go, useRoute, useStore } from '../store'
+import { MaintTask, SiteId } from '../types'
+import { BySite, DayInput, Empty, FileInput, FileLink, fmtDay, Head, MonthInput, Pill, SiteSelect } from '../ui'
+const req = (message: string) => [{ required: true, message }]
+export const Due = ({ date, lead }: { date: string; lead: number }) => { const { now } = useStore(); const n = dayjs(date).diff(dayjs(now.format('YYYY-MM-DD')), 'day'); return <Pill tone={n < 0 ? 'err' : n <= lead ? 'warn' : 'ok'}>{n < 0 ? `逾期 ${-n} 天` : n === 0 ? '今天' : `還有 ${n} 天`}</Pill> }
+export function TaskPill({ t }: { t: MaintTask }) {
+  const { state, now } = useStore(); if (!taskActive(state, t)) return <Pill tone="off">設備停用，不提醒</Pill>
+  if (isWeekly(t)) return <Due date={t.nextDue} lead={LIMITS.weeklyLeadDays} />
+  const x = taskState(t, now); return <Pill tone={x.tone}>{x.text}</Pill>
+}
+const RedoPill = ({ t }: { t: MaintTask }) => { const { now } = useStore(), x = redoState(t, now); return <Pill tone={x.tone}>{x.text}</Pill> }
+const month = (d: string) => dayjs(d).format('YYYY 年 M 月')
+export const taskWhen = (t: MaintTask) => isWeekly(t) ? `下次 ${fmtDay(t.nextDue)}` : `${month(t.nextDue)}${t.visitOn ? `，${fmtDay(t.visitOn)} 施作` : ''}`
+const cycle = (t: MaintTask) => isWeekly(t) ? (t.everyMonths === 1 ? '每週' : `每 ${t.everyMonths} 週`) : t.everyMonths === 12 ? '每年' : t.everyMonths === 1 ? '每月' : `每 ${t.everyMonths} 個月`
+
+export function Maintenance() {
+  const { state: s, user, now, act } = useStore(); const [form] = Form.useForm(); const today = now.format('YYYY-MM-DD')
+  const group = useRoute().query.get('g') ?? ''
+  const [site, setSite] = useState<SiteId>(), [done, setDoneOf] = useState<{ t: MaintTask; redo: boolean }>(), [redo, setRedo] = useState<MaintTask>(), [visit, setVisitOf] = useState<MaintTask>(), [edit, setEdit] = useState<Partial<MaintTask>>(), [hist, setHist] = useState<MaintTask>()
+  const unit = Form.useWatch('unit', form) as string | undefined, bad = Form.useWatch('result', form) === '不合格', eqs = (t: MaintTask) => taskEqs(s, t)
+  const list = s.tasks.filter((t) => canManageSite(user, t.site) && (!site || t.site === site)).sort((a, b) => taskDue(a).localeCompare(taskDue(b)))
+  const ok = async () => form.validateFields().catch(() => null), open = (f: () => void) => { form.resetFields(); f() }
+  const setDone = (t: MaintTask, redo = false) => setDoneOf({ t, redo })
+  const saveDone = async () => { const v = await ok(); if (v && act((d, u, t) => done!.redo ? completeRedo(d, u, t, done!.t.id, v.doneOn, v.result, v.note ?? '', v.file) : completeTask(d, u, t, done!.t.id, v.doneOn, v.note ?? '', v.file, v.result), v.result === '不合格' ? '已登錄不合格，並通知主管安排複驗' : done!.redo ? '複驗合格，不再提醒' : '已登錄完成，並排好下一次').ok) setDoneOf(undefined) }
+  const saveRedo = async () => { const v = await ok(); if (v && act((d, u, t) => setRedoOn(d, u, t, redo!.id, v.on), v.on ? '已儲存複驗日期' : '已清除複驗日期').ok) setRedo(undefined) }
+  const saveVisit = async () => { const v = await ok(); if (v && act((d, u, t) => { for (const id of [visit!.id, ...(v.also ?? [])]) setVisit(d, u, t, id, v.on) }, v.on ? '已儲存施作日期，不會再提醒' : '已清除施作日期').ok) setVisitOf(undefined) }
+  const saveEdit = async () => { const v = await ok(); if (v && v.unit !== '週') v.nextDue = `${v.nextDue.slice(0, 7)}-01`; if (v && act((d, u, t) => saveRow<MaintTask>(d, u, t, 'tasks', 't', edit!.id, v.title, v.site, edit!.id ? v : { logs: [], ...v }), '已儲存保養項目').ok) setEdit(undefined) }
+  const acts = (t: MaintTask) => <span className="row" style={{ flexWrap: 'nowrap' }}>{!isWeekly(t) && <Button size="small" onClick={() => open(() => setVisitOf(t))}>{t.visitOn ? '改日期' : '填施作日期'}</Button>}<Button size="small" onClick={() => open(() => setDone(t))}>登錄完成</Button><Button size="small" type="text" onClick={() => setHist(t)}>紀錄</Button><Button size="small" type="text" onClick={() => open(() => setEdit(t))}>編輯</Button></span>
+  const cell = (t: MaintTask) => { const l = eqs(t); return <>
+    <span className="row"><TaskPill t={t} /><span className="mid num">{isWeekly(t) ? fmtDay(t.nextDue) : `${dayjs(t.nextDue).format('YYYY/M 月')}${t.visitOn ? `，${fmtDay(t.visitOn)} 施作` : ''}`}</span></span>
+    {!!l.length && <span className="small">{l.length > 1 && <span className="muted">共 {l.length} 台：</span>}{l.map((x, i) => <span key={x.id}>{i > 0 && '、'}<a href={`#/equipment/${x.id}`}>{x.place || placeOf(s, x)}</a></span>)}</span>}
+    {acts(t)}
+    {t.redo && <div className="redo"><span className="row"><RedoPill t={t} />{t.redo.on && <span className="mid num">{fmtDay(t.redo.on)} 複驗</span>}</span><span className="small">{t.redo.note}</span><span className="row"><Button size="small" onClick={() => open(() => setRedo(t))}>{t.redo.on ? '改複驗日期' : '填複驗日期'}</Button><Button size="small" onClick={() => open(() => setDone(t, true))}>登錄複驗結果</Button></span></div>}</> }
+  // 第一層只看大品項：列出現在要處理的；都沒有就列最近的一項
+  const groups = [...new Set(list.map(taskGroup))], inGroup = list.filter((t) => taskGroup(t) === group)
+  const brief = s.sites.flatMap((x) => groups.flatMap((g) => { const l = list.filter((t) => t.site === x.id && taskGroup(t) === g); return l.length ? [{ id: `${x.id}${g}`, site: x.id, title: g, list: l }] : [] })).sort((a, b) => groups.indexOf(a.title) - groups.indexOf(b.title))
+  const when = (t: MaintTask) => isWeekly(t) ? fmtDay(t.nextDue) : t.visitOn ? `${fmtDay(t.visitOn)} 施作` : dayjs(t.nextDue).format('YYYY/M 月')
+  const sum = (b: (typeof brief)[number]) => { const l = b.list.filter((t) => taskActive(s, t)), soon = l.filter((t) => taskSoon(t, now)); return <>{b.list.filter((t) => t.redo).map((t) => <span className="row" key={`r${t.id}`}><RedoPill t={t} /><span className="mid">{t.title}{t.redo!.on && <span className="num muted">　{fmtDay(t.redo!.on)} 複驗</span>}</span></span>)}{(soon.length ? soon : l.filter((t) => taskDue(t) === taskDue(l[0]))).map((t) => <span className="row" key={t.id}><TaskPill t={t} /><span className="mid">{t.title.replace('更換', '')}　<span className="num muted">{when(t)}</span></span></span>)}{!l.length && <span className="muted">設備停用，不提醒</span>}</> }
+  /** 別館的同一項，填日期時可以一起填 */
+  const twins = visit ? s.tasks.filter((t) => t.id !== visit.id && t.title === visit.title && t.site !== visit.site && !isWeekly(t) && canManageSite(user, t.site)) : []
+  // 水質檢測兩館是分開採樣的；月份不同或已經另外約好的也不預先勾選
+  const alsoInit = twins.filter((t) => taskGroup(t) !== '水質檢測' && t.nextDue === visit!.nextDue && t.visitOn === visit!.visitOn).map((t) => t.id)
+  const add = <Button type="primary" onClick={() => open(() => setEdit({ site: user.site, group: group || undefined }))}>新增保養項目</Button>
+  return <>
+    {group ? <Head title={group} sub="填施作日期、登錄完成和看紀錄都在這裡。"><div className="row"><Button onClick={() => go('/maintenance')}>回到全部保養</Button>{add}</div></Head> : <Head title="定期保養" sub={`每項保養排在既定月份。過了那個月還沒填施作日期，隔月 1 日起每週提醒，超過 ${LIMITS.directorOverdueDays} 天會通知上級主管。先填好日期就不會提醒。`}>{add}</Head>}
+    <section className="card"><div className="filters"><SiteSelect all value={site} onChange={setSite} /></div>
+      {group ? <BySite label="項目" items={inGroup} note={(l) => <>{[...new Set(l.map(cycle))].join('／')}{l.find((t) => t.note) && <div>{l.find((t) => t.note)!.note}</div>}</>} cell={cell} empty="這個大品項沒有保養項目" />
+        : <BySite label="大品項" items={brief} note={(l) => [...new Set(l.flatMap((b) => b.list.map((t) => t.title.replace('更換', ''))))].join('、')} more={(g) => <Button size="small" onClick={() => go(`/maintenance?g=${encodeURIComponent(g)}`)}>看細項</Button>} cell={sum} empty="還沒有保養項目" />}</section>
+    {visit && <Modal open title={`施作日期：${siteOf(s, visit.site).name} ${visit.title}`} okText="儲存日期" cancelText="取消" onOk={saveVisit} onCancel={() => setVisitOf(undefined)}><Form form={form} layout="vertical" requiredMark={false} initialValues={{ on: visit.visitOn, also: alsoInit }}><Form.Item name="on" label="和廠商約好的日期" extra={`這是 ${month(visit.nextDue)}的保養。填好就不再提醒；廠商改期時清空或改日期。${isTest(visit) ? '採樣日到了會顯示「已採樣，等報告」，收到報告再登錄。' : ''}`}><DayInput /></Form.Item>{!!twins.length && <Form.Item name="also" label="一起填"><Checkbox.Group options={twins.map((t) => ({ value: t.id, label: `${siteOf(s, t.site).name}也是這天（${dayjs(t.nextDue).format('YYYY/M 月')}的保養）` }))} /></Form.Item>}</Form></Modal>}
+    {done && <Modal open title={`${done.redo ? '登錄複驗結果' : '登錄完成'}：${siteOf(s, done.t.site).name} ${done.t.title}`} okText={done.redo ? '儲存複驗結果' : '登錄完成'} cancelText="取消" onOk={saveDone} onCancel={() => setDoneOf(undefined)}><Form form={form} layout="vertical" requiredMark={false} initialValues={{ doneOn: [done.redo ? done.t.redo?.on : done.t.visitOn].find((d) => d && d <= today) ?? today }}><Form.Item name="doneOn" label={done.redo ? '複驗日' : '完成日'} rules={req('請選擇日期')}><DayInput past /></Form.Item><Form.Item name="file" label="報告或照片" rules={req('請附上報告或照片')}><FileInput /></Form.Item>{(done.redo || done.t.recheck) && <Form.Item name="result" label="檢驗結果" rules={req('請選擇合格或不合格')}><Radio.Group options={['合格', '不合格']} /></Form.Item>}{bad ? <Form.Item name="note" label="哪一台、哪一項不合格" extra="登錄後會立刻通知現場主管和維修專員，並每週提醒到複驗合格。" rules={[{ required: true, whitespace: true, message: '請寫明哪一台、哪一項不合格' }]}><Input.TextArea rows={2} placeholder="例如：1F 茶水間 RO，大腸桿菌群 12" /></Form.Item> : <Form.Item name="note" label="結果說明（選填）"><Input.TextArea rows={2} placeholder={done.redo || done.t.recheck ? '例如：抽驗 1F 茶水間 RO' : '例如：餘氯與 pH 皆合格'} /></Form.Item>}</Form></Modal>}
+    {redo && <Modal open title={`複驗日期：${siteOf(s, redo.site).name} ${redo.title}`} okText="儲存複驗日期" cancelText="取消" onOk={saveRedo} onCancel={() => setRedo(undefined)}><Form form={form} layout="vertical" requiredMark={false} initialValues={{ on: redo.redo?.on }}><Form.Item name="on" label="和廠商約好的複驗日期" extra="填好就先不提醒；那天過了還沒登錄結果，會再提醒。"><DayInput /></Form.Item></Form></Modal>}
+    {edit && <Modal open title={edit.id ? '編輯保養項目' : '新增保養項目'} okText="儲存項目" cancelText="取消" onOk={saveEdit} onCancel={() => setEdit(undefined)}><Form form={form} layout="vertical" requiredMark={false} initialValues={{ unit: '月', ...edit, group: edit.id ? taskGroup(edit as MaintTask) : edit.group }}><Form.Item name="title" label="項目" rules={req('請填寫項目')}><Input /></Form.Item><Form.Item name="group" label="大品項" extra="選現有的，或直接輸入新的。兩館名稱一樣才會並排。" rules={req('請填寫大品項')}><AutoComplete options={[...new Set(s.tasks.map(taskGroup))].map((value) => ({ value }))} /></Form.Item><Form.Item name="site" label="據點" rules={req('請選擇據點')}><SiteSelect manage /></Form.Item><div className="row" style={{ alignItems: 'start' }}><Form.Item name="everyMonths" label="每隔多久一次" rules={req('請填寫週期')}><InputNumber min={1} max={60} precision={0} /></Form.Item><Form.Item name="unit" label="單位"><Select style={{ width: 100 }} options={[{ value: '週', label: '週' }, { value: '月', label: '個月' }]} /></Form.Item></div>
+      {unit === '週' ? <Form.Item name="nextDue" label="下次日期" rules={req('請選擇下次日期')}><DayInput /></Form.Item> : <Form.Item name="nextDue" label="下一次的既定月份" rules={req('請選擇月份')}><MonthInput /></Form.Item>}
+      {unit !== '週' && <Form.Item name="early" valuePropName="checked"><Checkbox>有期限，當月 1 日就開始提醒（例如過年前要做完）</Checkbox></Form.Item>}
+      <Form.Item name="recheck" valuePropName="checked"><Checkbox>這是檢驗項目，登錄時要選合格或不合格，不合格就提醒複驗</Checkbox></Form.Item>
+      <Form.Item name="equipmentIds" label="對應設備（選填，可多選）" extra="同一次會做完的設備選在一起，施作日期填一次就好。"><Select mode="multiple" allowClear showSearch optionFilterProp="label" options={s.equipment.filter((e) => canManageSite(user, e.site)).map((e) => ({ value: e.id, label: `${siteOf(s, e.site).name} ${e.name}（${placeOf(s, e)}）` }))} /></Form.Item><Form.Item name="vendorId" label="廠商"><Select allowClear options={s.vendors.map((v) => ({ value: v.id, label: v.name }))} /></Form.Item><Form.Item name="note" label="檢驗或施作內容（選填）"><Input.TextArea rows={2} /></Form.Item></Form></Modal>}
+    {hist && <Modal open title={`${siteOf(s, hist.site).name} ${hist.title}的紀錄`} footer={null} onCancel={() => setHist(undefined)}>{hist.logs.length ? <ul className="list">{hist.logs.map((l, i) => <li key={i}><span className="row"><b>{fmtDay(l.doneOn)}</b>{l.redo && <span>複驗</span>}{l.result && <Pill tone={l.result === '合格' ? 'ok' : 'err'}>{l.result}</Pill>}<span>{l.by}</span></span><div className="mid">{l.note}</div><FileLink file={l.file} /></li>)}</ul> : <Empty>還沒有完成紀錄。</Empty>}</Modal>}
+  </>
+}
