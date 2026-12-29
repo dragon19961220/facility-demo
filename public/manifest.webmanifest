@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "總務維修管理",
+  "short_name": "總務維修",
+  "description": "報修、維修進度與定期保養",
+  "lang": "zh-Hant-TW",
+  "start_url": "./#/report",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#2778BE",
+  "background_color": "#F4F8FC",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
