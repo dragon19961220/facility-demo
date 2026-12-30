@@ -5,9 +5,15 @@ import { State } from './types'
 
 /** 從第 4 版起逐版升級，保留使用者已填的資料。更舊的版本回傳 undefined，改用全新示範資料 */
 export function migrate(old: State, now: Dayjs): State | undefined {
-  if (![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].includes(old.version)) return
-  const fresh = seed(now), s = to15(old.version === 14 ? structuredClone(old) : to14(old.version === 13 ? structuredClone(old) : to13(old.version === 12 ? structuredClone(old) : to12(old.version === 11 ? structuredClone(old) : to11(old.version === 10 ? structuredClone(old) : to10(old.version === 9 ? structuredClone(old) : to9(old.version === 8 ? structuredClone(old) : to8(old.version === 7 ? structuredClone(old) : to7(old.version === 6 ? structuredClone(old) : to6(old.version === 4 ? to5(old, fresh) : old, fresh), fresh, now), fresh, now), fresh), fresh), fresh), fresh), fresh)))
+  if (![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(old.version)) return
+  const fresh = seed(now), s = to16(old.version === 15 ? structuredClone(old) : to15(old.version === 14 ? structuredClone(old) : to14(old.version === 13 ? structuredClone(old) : to13(old.version === 12 ? structuredClone(old) : to12(old.version === 11 ? structuredClone(old) : to11(old.version === 10 ? structuredClone(old) : to10(old.version === 9 ? structuredClone(old) : to9(old.version === 8 ? structuredClone(old) : to8(old.version === 7 ? structuredClone(old) : to7(old.version === 6 ? structuredClone(old) : to6(old.version === 4 ? to5(old, fresh) : old, fresh), fresh, now), fresh, now), fresh), fresh), fresh), fresh), fresh))))
   s.version = DATA_VERSION
+  return s
+}
+/** 第 16 版：「烘焙據點」改稱「波淘」；名稱被改過的不動 */
+function to16(s: State): State {
+  for (const x of s.sites) if (x.id === 'BK' && x.name === '烘焙據點') x.name = '波淘'
+  for (const x of s.users) if (x.id === 'st-BK' && x.name === '烘焙據點同仁') x.name = '波淘同仁'
   return s
 }
 /** 第 15 版：廠商聯絡方式改成可分類的多筆，加入報價單和其他檢驗報告 */

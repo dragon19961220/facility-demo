@@ -114,14 +114,14 @@ const TERMS: Term[] = [
 /** 都是假的聯絡資料 */
 const DEMO_CONTACTS: Record<number, Vendor['contacts']> = { 0: [{ kind: 'E-mail', value: 'water@example.com', who: '示範窗口' }, { kind: '電話', value: '04-0000-0000#12' }], 2: [{ kind: 'Line', value: 'demo-paint' }, { kind: '手機', value: '0900-000-000' }] }
 
-export const DATA_VERSION = 15
+export const DATA_VERSION = 16
 export function seed(now: Dayjs): State {
   const D = (n: number) => now.add(n, 'day').format('YYYY-MM-DD')
   const ago = (d: number, h = 0) => now.subtract(d, 'day').subtract(h, 'hour').toISOString()
   const users: State['users'] = [
     { id: 'st-A02', name: '北屯老師', role: 'staff', site: 'A02' }, { id: 'mg-A02-t', name: '北屯教學主管', role: 'siteManager', site: 'A02' }, { id: 'mg-A02-s', name: '北屯門市主管', role: 'siteManager', site: 'A02' },
     { id: 'st-A02-2', name: '北屯門市', role: 'staff', site: 'A02' }, { id: 'st-A01-2', name: '西屯門市', role: 'staff', site: 'A01' }, { id: 'st-A01', name: '西屯老師', role: 'staff', site: 'A01' }, { id: 'mg-A01-t', name: '西屯教學主管', role: 'siteManager', site: 'A01' }, { id: 'mg-A01-s', name: '西屯門市主管', role: 'siteManager', site: 'A01' },
-    { id: 'st-HQ', name: '總部同仁', role: 'staff', site: 'HQ' }, { id: 'st-BK', name: '烘焙據點同仁', role: 'staff', site: 'BK' },
+    { id: 'st-HQ', name: '總部同仁', role: 'staff', site: 'HQ' }, { id: 'st-BK', name: '波淘同仁', role: 'staff', site: 'BK' },
     { id: 'fix', name: '維修專員', role: 'maintainer' }, { id: 'boss', name: '上級主管', role: 'director' },
   ]
   let n = 100
@@ -166,7 +166,7 @@ export function seed(now: Dayjs): State {
     version: DATA_VERSION, seq: 500, season: seasonOf(now), maintainerId: 'fix', users, cases, specs, stock: [], terms: TERMS.map((x) => ({ ...x })), locations,
     sites: [
       { id: 'A01', name: '西屯館', company: '', managerIds: ['mg-A01-t', 'mg-A01-s'] }, { id: 'A02', name: '北屯館', company: '', managerIds: ['mg-A02-t', 'mg-A02-s'] },
-      { id: 'HQ', name: '總部', company: '', managerIds: [] }, { id: 'BK', name: '烘焙據點', company: '', managerIds: [] },
+      { id: 'HQ', name: '總部', company: '', managerIds: [] }, { id: 'BK', name: '波淘', company: '', managerIds: [] },
     ],
     equipment: [{ id: 'e90', site: 'A02', locationId: locId('A02', '2F 以上'), place: '2F 辦公室', category: '日常電器', name: '示範除濕機', brand: '示範品牌', model: 'DEMO-1', serial: '', refrigerant: '', warrantyUntil: D(45), partIds: [], note: '示範資料：保固、價格、維修紀錄都是虛構的，用來展示保固提醒和花費統計', verified: false, standards: [], settings: [], sops: [], status: '使用中', boughtOn: D(-685), price: 6000, photos: [photo('示範銘牌')] } as Equipment].concat(EQ.map(([id, site, area, loc, category, name, brand, model, note = '', partIds = []]): Equipment => ({ id, site, ...at(site, area, loc), ...EXTRA(id, now), category, name, brand, model, serial: '', refrigerant: '', warrantyUntil: '', partIds, note, verified: ['e3', 'e23', 'e24'].includes(id), status: id === 'e65' ? '停用' : '使用中', boughtOn: '', photos: [], ...(name.startsWith('飲水機') ? { filter: brand === '3M' ? '3M' : 'RO 逆滲透' } : {}) }))),
     parts: PARTS.map(([id, name, spec, unit]) => ({ id, name, spec, unit, buyFrom: '' })), moves: [],

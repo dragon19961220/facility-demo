@@ -349,7 +349,7 @@ describe('耗材規格、保養與合約', () => {
   it('第 12 版升級：飲用水檢驗改成要登錄合格或不合格，其他項目和自己寫的說明不動', () => {
     const o = seed(T0); o.version = 12; for (const t of o.tasks) delete t.recheck; const g = (x: State, id: string) => x.tasks.find((t) => t.id === id)!
     g(o, 't02').note = '驗大腸桿菌群，每季抽 1 台飲水機。採樣避開星期一。'; g(o, 't12').note = '我寫的'; const n = migrate(o, T0)!
-    expect(n.version).toBe(15); expect(n.tasks.filter((t) => t.recheck).map((t) => t.id).sort()).toEqual(['t02', 't12']); expect(g(n, 't02').note).toContain('6 以下'); expect(g(n, 't12').note).toBe('我寫的')
+    expect(n.version).toBe(16); expect(n.tasks.filter((t) => t.recheck).map((t) => t.id).sort()).toEqual(['t02', 't12']); expect(g(n, 't02').note).toContain('6 以下'); expect(g(n, 't12').note).toBe('我寫的')
   })
   it('每月的保養晚一個月才做，不會跳過下一個月', () => {
     s.tasks = [{ id: 'T', site: 'A02', title: 't', everyMonths: 1, nextDue: '2027-01-01', logs: [] }]
@@ -367,7 +367,7 @@ describe('耗材規格、保養與合約', () => {
     for (const id of ['t06', 't16']) Object.assign(o.tasks.find((t) => t.id === id)!, { title: '次氯酸設備保養（月份待確認）', everyMonths: 6, nextDue: '2027-02-01', early: undefined })
     R.saveRow(o, o.users.find((x) => x.id === 'fix')!, T0, 'tasks', 't', 't16', 'x', 'A02', { nextDue: '2027-03-01' } as never)
     const n = migrate(o, T0)!, g = (id: string) => { const t = n.tasks.find((x) => x.id === id)!; return [t.everyMonths, t.nextDue] }
-    expect([g('t06'), g('t16')]).toEqual([[12, '2027-01-01'], [6, '2027-03-01']]); expect(n.version).toBe(15); expect(n.cases.some((c) => c.reporterClosed)).toBe(true)
+    expect([g('t06'), g('t16')]).toEqual([[12, '2027-01-01'], [6, '2027-03-01']]); expect(n.version).toBe(16); expect(n.cases.some((c) => c.reporterClosed)).toBe(true)
   })
   it('飲水機位置：西屯 3M 兩台、北屯六台、兩館各一台 RO；玻璃屋啟用後才列入', () => {
     const f = seed(T0), at = (id: string, x = f) => R.taskEqs(x, x.tasks.find((t) => t.id === id)!).map((e) => `${e.site}${e.place}`)
@@ -419,8 +419,12 @@ describe('廠商聯絡方式、檢驗報告、報價單、信件連結', () => {
   it('第 14 版升級：原本填的聯絡方式和修改紀錄都保留', () => {
     const o = seed(T0) as any; o.version = 14; delete o.quotes; delete o.inspections; for (const v of o.vendors) { delete v.contacts; v.contact = '' }; o.vendors[1].contact = '找小美'
     o.audits = [{ id: 'A', at: '', by: 'x', entity: 'vendors', targetId: 'v2', name: '', action: '修改', changes: [{ key: 'contact', before: '', after: '找小美' }] }]; o.tasks.find((t: any) => t.id === 't12').nextDue = '2027-01-01'
-    const n = migrate(o, T0)!; expect([n.version, n.vendors[0].contacts, n.vendors[1].contacts, n.quotes, n.inspections]).toEqual([15, [], [{ kind: '其他', value: '找小美' }], [], []]); expect(n.tasks.find((t) => t.id === 't12')!.nextDue).toBe('2027-01-01')
+    const n = migrate(o, T0)!; expect([n.version, n.vendors[0].contacts, n.vendors[1].contacts, n.quotes, n.inspections]).toEqual([16, [], [{ kind: '其他', value: '找小美' }], [], []]); expect(n.tasks.find((t) => t.id === 't12')!.nextDue).toBe('2027-01-01')
     R.restoreChange(n, n.users.find((x) => x.id === 'fix')!, T0, 'A'); expect(n.vendors[1].contacts).toEqual([])
+  })
+  it('第 15 版升級：烘焙據點改成波淘，自己改過的名稱不動', () => {
+    const mk = (site: string) => { const o = seed(T0); o.version = 15; o.sites.find((x) => x.id === 'BK')!.name = site; o.users.find((x) => x.id === 'st-BK')!.name = '烘焙據點同仁'; const n = migrate(o, T0)!; return [n.version, n.sites.find((x) => x.id === 'BK')!.name, n.users.find((x) => x.id === 'st-BK')!.name] }
+    expect(mk('烘焙據點')).toEqual([16, '波淘', '波淘同仁']); expect(mk('我的名稱')[1]).toBe('我的名稱')
   })
   it('已採樣等報告；補登舊報告不動排程、不寄信，複驗提醒也不會重寄', () => {
     const f = seed(T0); f.tasks = f.tasks.filter((t) => t.id === 't02'); f.mails = []; const t = f.tasks[0], fix = u('fix'), D = dayjs
