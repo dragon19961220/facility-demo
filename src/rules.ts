@@ -4,6 +4,7 @@ import dayjs, { Dayjs } from 'dayjs'
 import {
   Attachment, AuditEntity, CaseEvent, CloseKind, Equipment, MaintTask, Purchase, PurchaseKind, PurchaseLine, RepairCase, Season, SeasonSetting, SiteId, Sop, Standard, State, Term, LocationSpec, Part, UsedPart, User, WAITING, WaitingStatus, WashWeek,
   Inspection, Mail, MaintLog, Quote, TestResult, Vendor, VendorContact } from './types'
+import { NO_RECORD, untouched } from './sheet'
 
 export const LIMITS = { urgentHours: 24, remindWorkdays: 3, escalateWorkdays: 5, assessWorkdays: 3, reopenDays: 7, contractLeadDays: [60, 30], maxPhotos: 5, weeklyLeadDays: 2, termWeeks: 16, verifyDays: 7, warrantyLeadDays: [60, 30], directorOverdueDays: 7, reviewLeadDays: 14 }
 
@@ -52,7 +53,7 @@ export const canManageSite = (u: User, site: SiteId) => seesAllSites(u) || (u.ro
 /** 轉單後由維修專員負責，現場主管只看進度 */
 export const canHandle = (u: User, c: RepairCase) => seesAllSites(u) || (u.role === 'siteManager' && u.site === c.site && !c.escalatedAt)
 /** 待驗收時隨時可以退回；結案後 7 天內還能重開 */
-export const canReject = (c: RepairCase, now: Dayjs) => c.status === '待驗收' || ((c.status === '已結案' || c.status === '已退件') && now.diff(dayjs(c.closedAt), 'day', true) <= LIMITS.reopenDays)
+export const canReject = (c: RepairCase, now: Dayjs) => c.status === '待驗收' || (!!c.closedAt && (c.status === '已結案' || c.status === '已退件') && now.diff(dayjs(c.closedAt), 'day', true) <= LIMITS.reopenDays)
 export const canReopen = (u: User, c: RepairCase, now: Dayjs) => canReject(c, now) && (u.id === c.reporterId || canManageSite(u, c.site))
 const isFixer = (id: string | undefined, c: RepairCase) => !!id && (id === c.completedBy || id === c.assigneeId)
 /** 由報修人、該據點現場主管或上級主管驗收；修的人不能驗收自己的案件 */
@@ -61,13 +62,16 @@ export const canVerify = (u: User, c: RepairCase) => c.status === '待驗收' &&
 /** 報修人驗收後，主管 7 天內可以複查；修的人不能複查自己的案件 */
 export const canRecheck = (u: User, c: RepairCase, now: Dayjs) => c.status === '已結案' && !!c.reporterClosed && !c.recheckedBy && canReject(c, now) && !isFixer(u.id, c) && (u.role === 'director' || (u.role === 'siteManager' && u.site === c.site))
 
+/** 負責人；報修表匯入的案件顯示表上的承修者 */
+export const ownerName = (s: State, c: RepairCase) => c.fixer ?? (c.assigneeId ? userName(s, c.assigneeId) : '尚未受理')
+
 // ---- 共用 ----
 export const newId = (s: State, prefix: string) => `${prefix}${++s.seq}`
 export const userName = (s: State, id?: string) => s.users.find((u) => u.id === id)?.name ?? '系統'
 export const siteOf = (s: State, id: SiteId) => s.sites.find((x) => x.id === id)!
 export const locName = (s: State, id: string) => { const l = s.locations.find((x) => x.id === id); return l?.name ?? '未指定位置' }
 /** 區域統稱加上手動填的細部位置 */
-export const placeOf = (s: State, x: { locationId: string; place: string }) => [locName(s, x.locationId), x.place].filter(Boolean).join('／')
+export const placeOf = (s: State, x: { locationId: string; place: string; sheet?: string }) => x.sheet ? x.place : [locName(s, x.locationId), x.place].filter(Boolean).join('／')
 const norm = (t: string) => t.toLowerCase().replace(/[\s（）()／/、，,]/g, '')
 /** 兩段文字有連續兩個字相同就視為相關，用來從同區域挑出可能用得到的規格與紀錄 */
 export function related(a: string, b: string) { const x = norm(a), y = norm(b); for (let i = 0; i < x.length - 1; i++) if (y.includes(x.slice(i, i + 2))) return true; return false }
@@ -376,7 +380,7 @@ export function reassignCase(s: State, u: User, now: Dayjs, id: string, toId: st
   if (!seesAllSites(u)) fail('只有維修專員和上級主管可以改派')
   const to = s.users.find((x) => x.id === toId) ?? fail('找不到這位人員')
   if (!(to.role === 'maintainer' || (to.role === 'siteManager' && to.site === c.site))) fail('只能派給維修專員或該據點的現場主管')
-  c.assigneeId = to.id; c.acceptedAt ??= now.toISOString()
+  c.assigneeId = to.id; c.fixer = undefined; c.acceptedAt ??= now.toISOString()
   if (c.status === '待受理') c.status = '處理中'
   if (to.role === 'maintainer') c.escalatedAt ??= now.toISOString()
   else c.escalatedAt = undefined
@@ -402,7 +406,7 @@ export function caseSteps(s: State, c: RepairCase): CaseStep[] {
   const out: CaseStep[] = [{ key: 'report', title: '報修', state: 'done', who: c.reporterName, when: md(c.createdAt) }]
   out.push(waiting ? { key: 'accept', title: '主管受理', state: 'now', who: '等現場主管', when: `${acceptDeadline(c).format('M/D HH:mm')} 前` }
     : taker ? { key: 'accept', title: byFixer ? '專員受理' : '主管受理', state: 'done', who: taker, when: md(c.acceptedAt) }
-      : { key: 'accept', title: '主管受理', state: 'skip', who: siteOf(s, c.site).managerIds.length ? '沒人受理，自動轉專員' : '沒有主管，直接派專員' })
+      : { key: 'accept', title: '主管受理', state: 'skip', who: c.sheet ? NO_RECORD : siteOf(s, c.site).managerIds.length ? '沒人受理，自動轉專員' : '沒有主管，直接派專員' })
   const assessing = needsAssessment(c)
   if (c.escalatedAt && !(ended && !c.assessedAt)) out.push(assessing ? { key: 'assess', title: '專員評估', state: 'now', who: `等${userName(s, c.assigneeId)}`, when: `${md(assessDeadline(c).toISOString())} 前` }
     : c.assessedAt ? { key: 'assess', title: '專員評估', state: 'done', who: last((t) => t.startsWith('評估：'))?.by ?? userName(s, c.assigneeId), when: md(c.assessedAt) } : { key: 'assess', title: '專員評估', state: 'skip', who: '沒有填評估' })
@@ -411,12 +415,12 @@ export function caseSteps(s: State, c: RepairCase): CaseStep[] {
   const buying = !!pending && !assessing && !fixed && !ended
   if (buys.length) out.push(pending ? { key: 'buy', title: '採購簽核', state: buying ? 'now' : assessing ? 'wait' : 'skip', who: buying || assessing ? (pending.status === '待開單' ? '等開採購單' : '等簽核結果') : '沒有等到簽核', when: pending.status === '簽核中' ? pending.meNo : undefined }
     : passed ? { key: 'buy', title: '採購簽核', state: 'done', who: '已核准', when: md(approved) } : { key: 'buy', title: '採購簽核', state: 'skip', who: '採購被退回' })
-  if (ended) return [...out, { key: 'end', title: c.status === '已退件' ? '退件' : '不修，結案', state: 'stop', who: c.events.filter((e) => /^(退件|結案)，/.test(e.text)).at(-1)?.by, when: md(c.closedAt) }]
+  if (ended) return [...out, { key: 'end', title: c.status === '已退件' ? '退件' : '不修，結案', state: 'stop', who: c.events.filter((e) => /^(退件|結案)，/.test(e.text)).at(-1)?.by ?? c.fixer, when: md(c.closedAt) }]
   const active = !waiting && !assessing && !buying && !fixed
-  out.push(fixed ? { key: 'fix', title: '維修', state: 'done', who: userName(s, c.completedBy), when: md(c.completedOn) }
-    : active ? { key: 'fix', title: isDeferred(c) ? '暫緩' : '維修中', state: 'now', who: isDeferred(c) ? `${termName(s, c)}季末檢討` : isWaiting(c) ? c.status : userName(s, c.assigneeId), when: isWaiting(c) ? c.followUp && `${md(c.followUp)} 追蹤` : isDeferred(c) ? undefined : c.plannedDate && `預計 ${md(c.plannedDate)}` } : { key: 'fix', title: '維修', state: 'wait' })
+  out.push(fixed ? { key: 'fix', title: '維修', state: 'done', who: c.completedBy ? userName(s, c.completedBy) : c.fixer, when: md(c.completedOn) }
+    : active ? { key: 'fix', title: isDeferred(c) ? '暫緩' : '維修中', state: 'now', who: isDeferred(c) ? `${termName(s, c)}季末檢討` : isWaiting(c) ? c.status : ownerName(s, c), when: isWaiting(c) ? c.followUp && `${md(c.followUp)} 追蹤` : isDeferred(c) ? undefined : c.plannedDate && `預計 ${md(c.plannedDate)}` } : { key: 'fix', title: '維修', state: 'wait' })
   const closed = c.status === '已結案'
-  out.push(closed ? { key: 'verify', title: '驗收', state: c.autoClosed ? 'skip' : 'done', who: c.autoClosed ? '逾期沒人驗收' : c.verifiedBy, when: c.autoClosed ? undefined : md(c.closedAt) }
+  out.push(closed ? { key: 'verify', title: '驗收', state: c.autoClosed || !c.verifiedBy ? 'skip' : 'done', who: c.autoClosed ? '逾期沒人驗收' : c.verifiedBy ?? NO_RECORD, when: c.autoClosed ? undefined : md(c.closedAt) }
     : fixed ? { key: 'verify', title: '驗收', state: 'now', who: '等報修人或主管', when: c.urgent ? undefined : `${dayjs(c.completedAt).add(LIMITS.verifyDays, 'day').format('M/D')} 前` } : { key: 'verify', title: '驗收', state: 'wait' })
   out.push(closed ? { key: 'end', title: '結案', state: 'done', who: c.autoClosed ? '系統自動結案' : undefined, when: md(c.closedAt) } : { key: 'end', title: '結案', state: 'wait' })
   return out
@@ -764,6 +768,7 @@ export function runRules(s: State, now: Dayjs): boolean {
   const once = (key: string, fn: () => void) => { if (!s.sent[key]) { s.sent[key] = now.toISOString(); fn(); changed = true } }
   const today = day(now)
   for (const c of s.cases) {
+    if (untouched(c)) continue
     const k = `${c.id}@${c.escalatedAt ?? ''}`
     if (c.status === '待受理') {
       const limit = c.urgent ? acceptDeadline(c) : addWorkdays(dayjs(c.createdAt), LIMITS.escalateWorkdays)

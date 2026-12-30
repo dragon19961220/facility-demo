@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { applySheet, SheetRow } from './sheet'
 import * as R from './rules'
 import { migrate } from './migrate'
 import { seed } from './seed'
@@ -484,5 +485,24 @@ describe('免登入進度頁的進度條', () => {
     R.completeCase(s, fix, T0, c.id, { resolution: 'x', completedOn: '2026-12-21', category: '衛浴', used: [], ...FIX }); safe(); expect(who()[5]).toBe('等你確認')
     R.verifyCase(s, mg, T0, c.id); safe(); expect(who()[5]).toBe('現場主管')
     const d = report(); R.returnCase(s, mg, T0, d.id, '正常'); expect(R.publicSteps(s, d).at(-1)!.who).toBe('現場主管'); d.events = []; expect(R.publicSteps(s, d).at(-1)!.who).toBeUndefined()
+  })
+})
+
+describe('報修表匯入', () => {
+  const row = (o: Partial<SheetRow> = {}): SheetRow => ({ no: 279, at: '2026-12-15T18:48:11+08:00', date: '2026-12-15', who: 'AA', site: '北屯館', place: '淋浴間', item: '木棧道', desc: '木板破裂(緊急)', fixer: '', state: '', how: '', plan: '', kind: '', ...o }), sheet = (rows: SheetRow[], at = 't1') => ({ at, rows })
+  it('展示案件換成實際資料，自己新增的保留；重複編號不會互相蓋掉', () => {
+    const mine = report(); s = applySheet(s, sheet([row(), row({ no: 50, date: '2025-08-02', at: undefined, state: '已修復', fixer: 'LE', how: '好了' }), row({ no: 50, date: '2025-08-02', at: undefined, state: '待木工', fixer: 'JK' }), row({ site: '不明' })]))
+    expect(s.cases.map((c) => c.id).sort()).toEqual([mine.id, 'A02-2612-F279', 'A02-2508-F50', 'A02-2508-F50-2'].sort()); expect(s.purchases).toHaveLength(0); expect(s.equipment.some((e) => e.id === 'e90')).toBe(false); expect(s.washes.some((w) => w.done)).toBe(false)
+    const [a, b, w] = ['A02-2612-F279', 'A02-2508-F50', 'A02-2508-F50-2'].map((id) => s.cases.find((c) => c.id === id)!)
+    expect(a).toMatchObject({ status: '待受理', urgent: true, reporterName: 'AA' }); expect(b).toMatchObject({ status: '已結案', resolution: '好了' }); expect(w.status).toBe('待廠商'); expect(R.placeOf(s, a)).toBe('淋浴間')
+    expect(R.caseSteps(s, b).map((x) => [x.title, x.state, x.who])).toEqual([['報修', 'done', 'AA'], ['主管受理', 'skip', '原表單沒有紀錄'], ['維修', 'done', 'LE'], ['驗收', 'skip', '原表單沒有紀錄'], ['結案', 'done', undefined]])
+    expect(R.canReopen(u('boss'), b, T0)).toBe(false); expect(R.caseCost(s, b.id)).toBe(0)
+  })
+  it('沒處理過的不催辦也不自動轉單；Excel 沒變保留本機處理，變了以 Excel 為準', () => {
+    s = applySheet(s, sheet([row()])); const id = 'A02-2612-F279', n = s.mails.length; R.runRules(s, T0.add(20, 'day')); expect(s.cases[0].status).toBe('待受理'); expect(s.mails.slice(0, s.mails.length - n).some((m) => m.caseId === id)).toBe(false); expect(R.overdueReason(s.cases[0], T0.add(20, 'day'))).toBe('逾時未受理')
+    expect(applySheet(s, sheet([row()]))).toBe(s)
+    R.acceptCase(s, u('mg-A02-t'), T0, id); s = applySheet(s, sheet([row(), row({ no: 280 })], 't2')); expect(s.cases.find((c) => c.id === id)!.status).toBe('處理中'); expect(s.cases).toHaveLength(2)
+    s = applySheet(s, sheet([row({ state: '已修復', fixer: 'LE' })], 't3')); expect(s.cases.map((c) => [c.id, c.status])).toEqual([[id, '已結案']])
+    expect(applySheet(s, sheet([], 't4'))).toBe(s)
   })
 })

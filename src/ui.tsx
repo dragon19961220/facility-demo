@@ -18,6 +18,8 @@ export const Head = ({ title, sub, children }: { title: string; sub?: string; ch
 export const Empty = ({ children }: { children: ReactNode }) => <div className="muted mid">{children}</div>
 export const fmt = (iso?: string) => iso ? dayjs(iso).format('YYYY/M/D HH:mm') : '—'
 export const fmtDay = (d?: string) => d ? dayjs(d).format('YYYY/M/D') : '—'
+/** 報修表沒有填時間的案件只顯示日期 */
+export const caseTime = (c: RepairCase) => c.sheet && dayjs(c.createdAt).format('HH:mm') === '00:00' ? fmtDay(c.createdAt) : fmt(c.createdAt)
 export const money = (n: number) => n.toLocaleString('zh-TW')
 export const openCase = (id: string) => go(`/cases/${encodeURIComponent(id)}`)
 

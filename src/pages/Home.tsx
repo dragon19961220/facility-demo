@@ -7,7 +7,7 @@ import { CaseTags, Empty, fmtDay, Head, openCase, Pill } from '../ui'
 
 export function CaseList({ list, empty }: { list: RepairCase[]; empty: string }) {
   const { state } = useStore()
-  return list.length ? <ul className="list">{list.map((c) => <li key={c.id}><button className="item" onClick={() => openCase(c.id)}><span><b>{c.item}</b>：{c.desc}<br /><span className="muted small">{c.id}　{siteOf(state, c.site).name}　{placeOf(state, c)}　{fmtDay(c.createdAt)}</span></span><CaseTags c={c} /></button></li>)}</ul> : <Empty>{empty}</Empty>
+  return list.length ? <ul className="list cases">{list.map((c) => <li key={c.id}><button className="item" onClick={() => openCase(c.id)}><span><b>{c.item}</b>：{c.desc}<br /><span className="muted small">{c.id}　{siteOf(state, c.site).name}　{placeOf(state, c)}　{fmtDay(c.createdAt)}</span></span><CaseTags c={c} /></button></li>)}</ul> : <Empty>{empty}</Empty>
 }
 export function HomePage() {
   const { state: s, user, now } = useStore()

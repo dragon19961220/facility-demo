@@ -35,6 +35,8 @@ export interface RepairCase {
   /** 暫緩：不影響營運，等季末一起檢討。reviewTerm 是要檢討的季別，reviewOn 是那一季最後一天，改季別日期時會一起更新 */
   deferReason?: string; reviewTerm?: string; reviewOn?: string; deferTimes?: number; estimate?: number
   closeKind?: CloseKind
+  /** 從報修表匯入的原始內容，用來判斷 Excel 有沒有改過；fixer 是報修表的承修者 */
+  sheet?: string; fixer?: string
 }
 
 /** 課程季別，日期由使用者設定；季與季之間是季休。draft 表示日期是預估的，還沒確認 */
@@ -100,4 +102,6 @@ export interface State {
   vendors: Vendor[]; contracts: Contract[]; tasks: MaintTask[]; washes: WashWeek[]; purchases: Purchase[]; mails: Mail[]; audits: Audit[]
   quotes: Quote[]; inspections: Inspection[]
   sent: Record<string, string>
+  /** 報修表上次有變動的時間；有值表示已換成實際資料 */
+  sheetAt?: string
 }

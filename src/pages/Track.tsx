@@ -2,7 +2,8 @@ import { Button, Form, Input, Modal } from 'antd'
 import { useState } from 'react'
 import { answerByToken, canReject, caseByToken, isDeferred, LIMITS, placeOf, siteOf } from '../rules'
 import { useStore } from '../store'
-import { fmt, Photos, Pill } from '../ui'
+import { caseTime, Photos, Pill } from '../ui'
+import { NO_RECORD } from '../sheet'
 import { CaseSteps } from './CaseSteps'
 
 /** 報修人的免登入進度頁：只顯示自己這一件，不顯示金額、內部留言或其他案件 */
@@ -14,7 +15,7 @@ export function Track({ token }: { token?: string }) {
   const stopped = c.status === '無法修復／不處理' || c.status === '已退件'
   const send = async () => { const v = await form.validateFields().catch(() => null); if (v && act((d, _u, t) => answerByToken(d, t, c.token, false, v.note), '已通知負責的人').ok) setAsk(false) }
   return <>{top}<main className="public track">
-    <section className="card"><h1 style={{ marginTop: 0 }}>{c.item}</h1><p className="muted mid">維修單號 {c.id}　{siteOf(s, c.site).name}　{placeOf(s, c)}<br />{c.reporterName}於 {fmt(c.createdAt)} 報修</p>
+    <section className="card"><h1 style={{ marginTop: 0 }}>{c.item}</h1><p className="muted mid">維修單號 {c.id}　{siteOf(s, c.site).name}　{placeOf(s, c)}<br />{c.reporterName}於 {caseTime(c)} 報修</p>
       <CaseSteps c={c} open />
       {stopped && <p><Pill tone={c.status === '已退件' ? 'ok' : 'off'}>{c.status === '已退件' ? '退件，確認沒有壞' : c.closeKind ?? '無法修復／不處理'}</Pill><br />說明：{c.resolution}</p>}
       {isDeferred(c) && <p>目前不影響營運，季末會一起檢討。如果變嚴重，請再報修一次。</p>}
@@ -22,7 +23,7 @@ export function Track({ token }: { token?: string }) {
       {c.autoClosed && <p className="muted small">超過 {LIMITS.verifyDays} 天沒有回覆，自動結案。</p>}
       {c.status === '待驗收' && <><Button type="primary" onClick={() => act((d, _u, t) => answerByToken(d, t, c.token, true), '謝謝，已結案')}>已修好</Button>{!c.urgent && <p className="muted small">{LIMITS.verifyDays} 天內沒有回覆會自動結案。</p>}</>}
       {canReject(c, now) && <Button style={{ width: '100%', marginTop: 8 }} onClick={() => { form.resetFields(); setAsk(true) }}>{c.status === '已退件' ? '我還是覺得有問題' : '還有問題'}</Button>}</section>
-    <section className="card"><h2>報修時</h2><p>{c.desc}</p><Photos list={c.photos} />{!!c.afterPhotos.length && <><h2 style={{ marginTop: 24 }}>修好後</h2><Photos list={c.afterPhotos} /></>}</section>
+    <section className="card"><h2>報修時</h2><p>{c.desc}</p>{c.photos.length ? <Photos list={c.photos} /> : <p className="muted mid">照片：{NO_RECORD}</p>}{!!c.afterPhotos.length && <><h2 style={{ marginTop: 24 }}>修好後</h2><Photos list={c.afterPhotos} /></>}</section>
     <p className="muted small">有這個連結的人都能看到這筆案件，請不要轉傳到公開的地方。</p></main>
     {ask && <Modal open title="還有問題" okText="送出" cancelText="取消" onOk={send} onCancel={() => setAsk(false)}><Form form={form} layout="vertical" requiredMark={false}><Form.Item name="note" label="還有什麼問題" rules={[{ required: true, whitespace: true, message: '請說明還有什麼問題' }]}><Input.TextArea rows={3} maxLength={300} /></Form.Item></Form></Modal>}
   </>

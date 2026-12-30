@@ -4,7 +4,8 @@ import { Fragment, ReactNode, useState } from 'react'
 import * as R from '../rules'
 import { go, useStore } from '../store'
 import { CATEGORIES, CLOSE_KINDS, LocationSpec, WAITING } from '../types'
-import { CaseTags, Contacts, DayInput, Empty, fmt, fmtDay, Head, money, openCase, PhotoInput, Photos, Pill } from '../ui'
+import { CaseTags, Contacts, caseTime, DayInput, Empty, fmt, fmtDay, Head, money, openCase, PhotoInput, Photos, Pill } from '../ui'
+import { NO_RECORD } from '../sheet'
 import { CaseSteps } from './CaseSteps'
 import { QuotePill } from './Docs'
 import { PurchaseModal } from './Purchases'
@@ -56,7 +57,7 @@ export function CaseDetail({ id }: { id: string }) {
     reopen: <Form.Item name="reason" label="還有什麼問題" rules={req('請說明還有什麼問題')}><Input.TextArea rows={3} /></Form.Item>,
     assign: <Form.Item name="assignee" label="負責人" rules={req('請選擇負責人')}><Select options={s.users.filter((x) => x.role === 'maintainer' || (x.role === 'siteManager' && x.site === c.site)).map((x) => ({ value: x.id, label: x.name }))} /></Form.Item>,
   }
-  const next = c.status === '待受理' ? `請在 ${R.acceptDeadline(c).format('M/D HH:mm')} 前受理` : R.needsAssessment(c) ? `請在 ${R.assessDeadline(c).format('M/D')} 前填寫評估和預計維修日` : R.isDeferred(c) ? `${R.termName(s, c)}季末檢討` : R.isWaiting(c) ? `下次追蹤日 ${fmtDay(c.followUp)}` : c.status === '處理中' && c.plannedDate ? `預計維修日 ${fmtDay(c.plannedDate)}` : c.status === '待驗收' ? (c.urgent ? '緊急案件要有人驗收才會結案' : `${dayjs(c.completedAt).add(R.LIMITS.verifyDays, 'day').format('M/D')} 前沒人驗收會自動結案`) : ''
+  const next = c.status === '待受理' ? `請在 ${R.acceptDeadline(c).format('M/D HH:mm')} 前受理` : R.needsAssessment(c) ? `請在 ${R.assessDeadline(c).format('M/D')} 前填寫評估和預計維修日` : R.isDeferred(c) ? `${R.termName(s, c)}季末檢討` : R.isWaiting(c) && !c.followUp ? '還沒填下次追蹤日' : R.isWaiting(c) ? `下次追蹤日 ${fmtDay(c.followUp)}` : c.status === '處理中' && c.plannedDate ? `預計維修日 ${fmtDay(c.plannedDate)}` : c.status === '待驗收' ? (c.urgent ? '緊急案件要有人驗收才會結案' : `${dayjs(c.completedAt).add(R.LIMITS.verifyDays, 'day').format('M/D')} 前沒人驗收會自動結案`) : ''
   return <>
     <Head title={c.item} sub={`維修單號 ${c.id}　${R.siteOf(s, c.site).name}　${R.placeOf(s, c)}`}><Button onClick={() => go('/cases')}>回到案件清單</Button></Head>
     <section className="card">
@@ -82,9 +83,9 @@ export function CaseDetail({ id }: { id: string }) {
     </section>
     <div className="two">
       <div>
-        <section className="card"><h2>報修內容</h2><p className="pre" style={{ marginTop: 0 }}>{c.desc}</p>{c.afterPhotos.length ? <div className="row" style={{ alignItems: 'start', gap: 24 }}><div><h3>報修時</h3><Photos list={c.photos} /></div><div><h3>修好後</h3><Photos list={c.afterPhotos} /></div></div> : <Photos list={c.photos} />}
-          <dl className="kv" style={{ marginTop: 16 }}><dt>報修人</dt><dd>{c.reporterName}</dd><dt>報修時間</dt><dd>{fmt(c.createdAt)}</dd><dt>負責人</dt><dd>{c.assigneeId ? R.userName(s, c.assigneeId) : '尚未受理'}</dd>
-            {c.assessment && <><dt>評估</dt><dd>{c.assessment}</dd></>}{c.plannedDate && <><dt>預計維修日</dt><dd>{fmtDay(c.plannedDate)}</dd></>}{vendor && <><dt>配合廠商</dt><dd>{vendor.name}{user.role !== 'staff' && <Contacts list={vendor.contacts} />}</dd></>}{c.resolution && <><dt>{c.status === '無法修復／不處理' || c.status === '已退件' ? '結果' : '處理方式'}</dt><dd>{R.outcome(c)}</dd></>}{R.isDeferred(c) && <><dt>暫緩原因</dt><dd>{c.deferReason}</dd>{R.canSeeMoney(user) && c.estimate != null && <><dt>預估花費</dt><dd>{money(c.estimate)} 元</dd></>}</>}{c.completedOn && <><dt>完成日</dt><dd>{fmtDay(c.completedOn)}</dd></>}{c.closedAt && c.status === '已結案' && <><dt>驗收</dt><dd>{c.autoClosed ? '逾期自動結案，沒有人驗收' : c.verifiedBy}　{fmt(c.closedAt)}</dd></>}{c.recheckedBy && <><dt>主管複查</dt><dd>{c.recheckedBy}　{fmt(c.recheckedAt)}</dd></>}{R.canSeeMoney(user) && (c.labor != null || billed > 0) && <><dt>總花費</dt><dd>{money(R.caseCost(s, id))} 元（工錢 {money(c.labor ?? 0)}、材料 {money(c.material ?? 0)}、開單 {money(billed)}）</dd></>}</dl></section>
+        <section className="card"><h2>報修內容</h2><p className="pre" style={{ marginTop: 0 }}>{c.desc}</p>{c.afterPhotos.length ? <div className="row" style={{ alignItems: 'start', gap: 24 }}><div><h3>報修時</h3><Photos list={c.photos} /></div><div><h3>修好後</h3><Photos list={c.afterPhotos} /></div></div> : c.photos.length ? <Photos list={c.photos} /> : <p className="muted mid">照片：{NO_RECORD}</p>}
+          <dl className="kv" style={{ marginTop: 16 }}><dt>報修人</dt><dd>{c.reporterName}</dd><dt>報修時間</dt><dd>{caseTime(c)}</dd><dt>負責人</dt><dd>{R.ownerName(s, c)}</dd>
+            {c.assessment && <><dt>評估</dt><dd>{c.assessment}</dd></>}{c.plannedDate && <><dt>預計維修日</dt><dd>{fmtDay(c.plannedDate)}</dd></>}{vendor && <><dt>配合廠商</dt><dd>{vendor.name}{user.role !== 'staff' && <Contacts list={vendor.contacts} />}</dd></>}{c.resolution && <><dt>{c.status === '無法修復／不處理' || c.status === '已退件' ? '結果' : '處理方式'}</dt><dd>{R.outcome(c)}</dd></>}{R.isDeferred(c) && <><dt>暫緩原因</dt><dd>{c.deferReason}</dd>{R.canSeeMoney(user) && c.estimate != null && <><dt>預估花費</dt><dd>{money(c.estimate)} 元</dd></>}</>}{c.sheet && !open && !c.completedOn && <><dt>完成日</dt><dd className="muted">{NO_RECORD}</dd><dt>驗收</dt><dd className="muted">{NO_RECORD}</dd></>}{c.completedOn && <><dt>完成日</dt><dd>{fmtDay(c.completedOn)}</dd></>}{c.closedAt && c.status === '已結案' && <><dt>驗收</dt><dd>{c.autoClosed ? '逾期自動結案，沒有人驗收' : c.verifiedBy}　{fmt(c.closedAt)}</dd></>}{c.recheckedBy && <><dt>主管複查</dt><dd>{c.recheckedBy}　{fmt(c.recheckedAt)}</dd></>}{R.canSeeMoney(user) && (c.labor != null || billed > 0) && <><dt>總花費</dt><dd>{money(R.caseCost(s, id))} 元（工錢 {money(c.labor ?? 0)}、材料 {money(c.material ?? 0)}、開單 {money(billed)}）</dd></>}</dl></section>
         <section className="card"><h2>處理紀錄</h2><ul className="list">{[...c.events].reverse().map((e, i) => <li key={i}><span className="muted small">{fmt(e.at)}　{e.by}</span><div className="mid pre">{e.text}</div></li>)}</ul>
           <div className="row" style={{ marginTop: 16, flexWrap: 'nowrap' }}><Input aria-label="留言" placeholder="補充說明或詢問進度" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /><Button onClick={() => { if (act((d, u, t) => R.commentCase(d, u, t, id, note)).ok) setNote('') }}>留言</Button></div></section>
       </div>

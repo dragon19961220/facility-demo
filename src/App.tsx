@@ -17,6 +17,7 @@ import { Settings } from './pages/Settings'
 import { Records } from './pages/Records'
 import { Track } from './pages/Track'
 import { Vendors } from './pages/Vendors'
+import { fmt } from './ui'
 import { go, useRoute, useStore } from './store'
 import { Role, ROLE_NAME } from './types'
 
@@ -55,7 +56,7 @@ export function App() {
       <Select aria-label="切換身分" style={{ width: 200, maxWidth: '46vw' }} popupMatchSelectWidth={240} value={user.id} onChange={(v) => { switchUser(v); if (page === 'cases' && id) go('/cases') }}
         options={(['staff', 'siteManager', 'maintainer', 'director'] as Role[]).map((r) => ({ label: ROLE_NAME[r], options: state.users.filter((u) => u.role === r).map((u) => ({ value: u.id, label: u.name })) }))} />
     </header>
-    <div className="demo">展示版：可以在右上角切換身分試用。資料只存在這台裝置的瀏覽器，別人看不到，也不會真的寄信。</div>
+    <div className="demo">{state.sheetAt ? `試用版：維修單來自報修表，表上最後變動 ${fmt(state.sheetAt)}。在這裡的操作只存在這台裝置，不會寫回報修表，也不會真的寄信。` : '展示版：可以在右上角切換身分試用。資料只存在這台裝置的瀏覽器，別人看不到，也不會真的寄信。'}</div>
     <div className="shell"><aside className="side">{nav}</aside><main className="main" key={user.id}>{page === 'cases' && id ? <CaseDetail id={id} key={id} /> : page === 'equipment' && id ? <EquipmentDetail id={id} key={id} /> : cur.el}</main></div>
     <Drawer open={open} onClose={() => setOpen(false)} placement="left" width={260} title="選單" styles={{ body: { padding: 8 } }}>{nav}</Drawer>
   </>
