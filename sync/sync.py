@@ -1,5 +1,6 @@
 """把報修表 Excel 轉成 repairs.json，有變動才上傳。只讀 Excel，不會改它。
 用法：python sync.py 設定檔.json            檢查並上傳
+      python sync.py 設定檔.json --check    只檢查能不能讀取和上傳
       python sync.py --out 檔案.json Excel檔  只轉檔，不上傳
 設定檔：{"xlsx": "同步到電腦的 Excel", "repo": "data 分支的資料夾"}"""
 import datetime as dt, json, os, shutil, subprocess, sys, tempfile, warnings
@@ -46,12 +47,15 @@ def main():
     if sys.argv[1] == '--out':
         rows, skipped = read(sys.argv[3]); dump(rows, sys.argv[2]); return f'{len(rows)} 筆，略過 {skipped} 筆'
     cfg = json.load(open(sys.argv[1], encoding='utf-8')); target = os.path.join(cfg['repo'], 'repairs.json')
+    if '--check' in sys.argv: git(cfg['repo'], 'push', '--dry-run', 'origin', 'data'); return f"檢查正常，可以上傳；讀到 {len(read(cfg['xlsx'])[0])} 筆"
     rows, skipped = read(cfg['xlsx'])
     old = json.load(open(target, encoding='utf-8'))['rows'] if os.path.exists(target) else []
     # 突然少很多列，多半是檔案存到一半或被篩掉，不要蓋掉網站上的資料
     if len(rows) < len(old) * 0.9: raise SystemExit(f'筆數從 {len(old)} 變成 {len(rows)}，少太多，沒有上傳，請檢查 Excel')
-    if rows != old: dump(rows, target); git(cfg['repo'], 'add', 'repairs.json'); git(cfg['repo'], 'commit', '-q', '-m', f'報修表更新，共 {len(rows)} 筆')
-    if git(cfg['repo'], 'status', '-sb').find('ahead') < 0 and rows == old: return f'沒有變動，{len(rows)} 筆，略過 {skipped} 筆'
+    if rows != old: dump(rows, target)
+    # 上次中斷、沒存好或沒傳出去的，這次補上
+    if git(cfg['repo'], 'status', '--porcelain', 'repairs.json'): git(cfg['repo'], 'add', 'repairs.json'); git(cfg['repo'], 'commit', '-q', '-m', f'報修表更新，共 {len(rows)} 筆')
+    if git(cfg['repo'], 'rev-list', '--count', 'origin/data..data') == '0': return f'沒有變動，{len(rows)} 筆，略過 {skipped} 筆'
     git(cfg['repo'], 'push', '-q', 'origin', 'data'); return f'已上傳，{len(rows)} 筆，略過 {skipped} 筆'
 
 if __name__ == '__main__':
