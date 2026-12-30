@@ -422,6 +422,21 @@ export function caseSteps(s: State, c: RepairCase): CaseStep[] {
   return out
 }
 
+/** 免登入進度頁用的進度條：處理的人只寫職稱，不帶姓名和採購單號 */
+export function publicSteps(s: State, c: RepairCase): CaseStep[] {
+  const JOB: Record<string, string> = { siteManager: '現場主管', maintainer: '維修專員', director: '上級主管' }
+  const job = (name?: string) => name && (JOB[s.users.find((u) => u.name === name)?.role ?? ''] ?? '負責人'), owner = job(userName(s, c.assigneeId))
+  return caseSteps(s, c).map((x) => {
+    if (x.key === 'buy') return x.state === 'now' ? { ...x, when: undefined } : x
+    if (x.key === 'verify' && x.state === 'now') return { ...x, who: isFixer(c.reporterId, c) ? '等主管確認' : '等你確認' }
+    if (x.key === 'verify' && x.state === 'done') return { ...x, who: x.who === c.reporterName ? x.who : job(x.who) }
+    if (x.key === 'assess' && x.state === 'now') return { ...x, who: `等${owner}` }
+    if (x.key === 'fix' && x.state === 'now') return isWaiting(c) || isDeferred(c) ? x : { ...x, who: owner }
+    if (x.state === 'stop' || (x.state === 'done' && ['accept', 'assess', 'fix'].includes(x.key))) return { ...x, who: job(x.who) }
+    return x
+  })
+}
+
 // ---- 設備的標準值、季節設定與 SOP ----
 export const seasonOf = (now: Dayjs): Season => (now.month() >= 4 && now.month() <= 9 ? '夏令' : '冬令')
 export function getEquipment(s: State, u: User, id: string) {

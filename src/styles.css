@@ -64,7 +64,7 @@ h1{font-size:28px;line-height:1.35;font-weight:700} h2{font-size:22px;line-heigh
 .ant-form-item-label>label{font-weight:500}
 .only-m{display:none}
 .chips.ant-radio-group{display:flex;flex-wrap:wrap;gap:8px} .chips .ant-radio-button-wrapper{border:1px solid var(--color-border-input)!important;border-radius:8px!important;height:44px;line-height:42px;padding:0 16px} .chips .ant-radio-button-wrapper::before{display:none!important} .chips .ant-radio-button-wrapper-checked{border-color:var(--color-primary)!important;background:var(--color-surface-tint)!important;font-weight:500}
-.public{max-width:560px;margin:0 auto;padding:24px 16px 48px} .public .ant-btn-primary{width:100%;min-height:48px;font-size:16px}
+.public{max-width:560px;margin:0 auto;padding:24px 16px 48px} .public.track{max-width:880px} .public .ant-btn-primary{width:100%;min-height:48px;font-size:16px}
 .qr>.big{grid-column:1/-1;padding:32px;gap:12px}
 .vals{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5} .vals th{background:var(--color-surface-tint);color:var(--color-text-link);font-weight:500;text-align:left;border-bottom:2px solid var(--color-primary)} .vals th,.vals td{padding:10px 12px;vertical-align:top} .vals td{border-bottom:1px solid var(--color-border);white-space:pre-line} .vals .now{background:var(--color-surface-tint);font-weight:500}
 .steps{margin:8px 0 0;padding-left:24px} .steps li{padding:4px 0}
@@ -73,6 +73,8 @@ h1{font-size:28px;line-height:1.35;font-weight:700} h2{font-size:22px;line-heigh
 .note{border:1px solid var(--color-info-border);border-radius:var(--radius-card);padding:16px;margin-bottom:16px} .note h3{margin-bottom:12px}
 .flow{margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--color-border)} .flow .cur{font-size:18px;color:var(--color-text-link)} .flow .late{font-size:18px;color:var(--color-error)}
 .flow .ant-steps-item-description{font-size:12px!important;line-height:1.5;color:var(--color-text-muted)!important} .flow .ant-steps-item-title{color:var(--color-text)!important} .flow .ant-steps-item-active .ant-steps-item-title{font-weight:700}
+/* 每一關平均分寬度，7 關也不會超出 */
+.flow.ant-steps-horizontal .ant-steps-item{flex:1 1 0!important;min-width:0;padding:0!important;margin:0!important;text-align:center} .flow.ant-steps-horizontal .ant-steps-item-icon{margin-inline:auto!important} .flow.ant-steps-horizontal .ant-steps-item-content{width:100%!important;padding:0 4px} .flow.ant-steps-horizontal .ant-steps-item-title{padding:0!important} .flow.ant-steps-horizontal .ant-steps-item-tail{margin-inline-start:50%!important}
 .flow .dash{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--color-border-input);color:var(--color-text-muted);font-size:12px} .flow .dash.bad{background:var(--color-error);border-color:var(--color-error);color:var(--color-surface)}
 td .num{white-space:nowrap}
 .vert.ant-radio-group{display:grid;gap:8px}

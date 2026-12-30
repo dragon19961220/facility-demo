@@ -471,3 +471,18 @@ describe('維修單進度條', () => {
     expect(R.caseSteps(f, f.cases.find((c) => c.status === '暫緩')!).some((x) => x.title === '暫緩' && x.state === 'now')).toBe(true)
   })
 })
+
+describe('免登入進度頁的進度條', () => {
+  it('關卡和維修單一樣，但不帶處理人姓名和採購單號', () => {
+    s.users.forEach((x, i) => { if (x.role !== 'staff') x.name = `機密${i}` })
+    const mg = u('mg-A02-t'), fix = u('fix'), c = report(), who = () => R.publicSteps(s, c).map((x) => x.who)
+    const safe = () => { expect(JSON.stringify(R.publicSteps(s, c))).not.toMatch(/機密|ME-777/); expect(R.publicSteps(s, c).map((x) => [x.key, x.state])).toEqual(R.caseSteps(s, c).map((x) => [x.key, x.state])) }
+    safe(); R.acceptCase(s, mg, T0, c.id); safe(); expect(who().slice(1, 3)).toEqual(['現場主管', '現場主管'])
+    R.escalateCase(s, mg, T0, c.id, 'x', 'y'); safe(); expect(who().slice(1, 3)).toEqual(['現場主管', '等維修專員']); R.assessCase(s, fix, T0, c.id, 'x', '2026-12-25'); safe()
+    const p = R.createPurchase(s, fix, T0, { kind: '採購單', site: 'A02', caseId: c.id, lines: [{ name: 'a', spec: '', qty: 1, price: 1 }], vendor: '', reason: 'x', followUp: '2026-12-24' }); R.setPurchaseNo(s, fix, T0, p.id, 'ME-777'); expect(JSON.stringify(R.caseSteps(s, c))).toMatch('ME-777'); safe()
+    R.decidePurchase(s, fix, T0, p.id, true, '2026-12-28'); R.receivePurchase(s, fix, T0, p.id); safe()
+    R.completeCase(s, fix, T0, c.id, { resolution: 'x', completedOn: '2026-12-21', category: '衛浴', used: [], ...FIX }); safe(); expect(who()[5]).toBe('等你確認')
+    R.verifyCase(s, mg, T0, c.id); safe(); expect(who()[5]).toBe('現場主管')
+    const d = report(); R.returnCase(s, mg, T0, d.id, '正常'); expect(R.publicSteps(s, d).at(-1)!.who).toBe('現場主管'); d.events = []; expect(R.publicSteps(s, d).at(-1)!.who).toBeUndefined()
+  })
+})
